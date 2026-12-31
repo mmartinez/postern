@@ -266,12 +266,18 @@ func TestOneByteStalledConnReapedAtTier1(t *testing.T) {
 
 func TestSSEStreamSurvivesIdleReap(t *testing.T) {
 	t.Parallel()
-	// TLS upstream streaming an event every 50ms for ~1.2s total.
-	srv := newStreamingTLSUpstream(t, 50*time.Millisecond, 24)
+	// The idle clock also runs during connection setup, which is quiet while
+	// postern mints the leaf and dials upstream. A threshold close to that
+	// setup time reaps the tunnel before the stream starts on a loaded machine.
+	const (
+		idle   = time.Second
+		events = 24
+	)
+	srv := newStreamingTLSUpstream(t, 100*time.Millisecond, events)
 	rt, root, _ := newLifecycleRuntime(t, func(o *runtime.Options) {
 		o.ShouldIntercept = nil // MITM everything
 		o.UpstreamTLS = srv.TLSConfig()
-		o.TestTunnelIdleTimeout = 200 * time.Millisecond
+		o.TestTunnelIdleTimeout = idle
 		o.TestReapInterval = 50 * time.Millisecond
 	})
 	startRuntime(t, rt)
@@ -280,6 +286,7 @@ func TestSSEStreamSurvivesIdleReap(t *testing.T) {
 	caPool := x509.NewCertPool()
 	caPool.AddCert(root.Cert)
 	client := &http.Client{
+		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
 			Proxy:           http.ProxyURL(proxyURL),
 			TLSClientConfig: &tls.Config{RootCAs: caPool, MinVersion: tls.VersionTLS12},
@@ -291,51 +298,19 @@ func TestSSEStreamSurvivesIdleReap(t *testing.T) {
 	defer func() { _ = resp.Body.Close() }()
 	require.Equal(t, http.StatusOK, resp.StatusCode)
 
-	// Read events well past one tier-2 threshold period (200ms): activity
-	// from the stream's writes must keep resetting the reap timer.
+	// The stream lasts more than two idle periods, so it only completes if its
+	// own writes keep resetting the reap timer.
 	start := time.Now()
-	events := make(chan string, 64)
-	readErr := make(chan error, 1)
-	go func() {
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(line, "data:") {
-				events <- line
-			}
-		}
-		readErr <- sc.Err()
-	}()
-
-	lastAt := start
-	count := 0
-	for count < 12 {
-		select {
-		case <-events:
-			count++
-			lastAt = time.Now()
-		case err := <-readErr:
-			require.GreaterOrEqual(t, count, 12, "stream truncated before exceeding the idle threshold")
-			require.NoError(t, err)
-		case <-time.After(500 * time.Millisecond):
-			t.Fatalf("stream stalled after %d events; reap killed a live SSE stream", count)
+	got := 0
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		if strings.HasPrefix(sc.Text(), "data:") {
+			got++
 		}
 	}
-	// The 12th event arrives at ~600ms, six threshold periods in: activity
-	// demonstrably resets the timer instead of a fixed deadline cutting us.
-	require.Greater(t, lastAt.Sub(start), 400*time.Millisecond)
-	// Drain the rest without error to prove the stream stayed healthy.
-	remaining := 24 - count
-	for i := 0; i < remaining; i++ {
-		select {
-		case <-events:
-		case err := <-readErr:
-			require.NoError(t, err)
-			t.Fatalf("stream errored early at event %d", count+i)
-		case <-time.After(3 * time.Second):
-			t.Fatal("timed out waiting for remaining stream events")
-		}
-	}
+	require.NoError(t, sc.Err(), "reap killed a live SSE stream after %d events", got)
+	require.Equal(t, events, got)
+	require.Greater(t, time.Since(start), idle)
 }
 
 func TestShutdownDrainsThenForceClosesTunnels(t *testing.T) {
