@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/mmartinez/postern/compare/v0.12.0...v0.13.0) (2026-12-31)
+
+
+### Features
+
+* **identity:** authenticate proxy clients and revoke live access ([#148](https://github.com/mmartinez/postern/issues/148)) ([a31f993](https://github.com/mmartinez/postern/commit/a31f9931119ecd84a46ee823d8a0db279d735983))
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5 and x/net to v0.64.0 for security advisories ([#168](https://github.com/mmartinez/postern/issues/168)) ([c28f37d](https://github.com/mmartinez/postern/commit/c28f37d05c87e940add95a8b8a1a6867445612ad))
+
 ## [0.12.0](https://github.com/mmartinez/postern/compare/v0.11.1...v0.12.0) (2026-11-08)
 
 
