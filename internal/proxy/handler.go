@@ -96,22 +96,22 @@ func installInnerGuard(gp *goproxy.ProxyHttpServer, logger *slog.Logger) {
 }
 
 // installConnectionGuard stops an agent from using Connection and Upgrade to
-// get around the broker. It must run before the credential is injected, because
-// goproxy acts on both headers afterwards: it deletes every header Connection
-// names, which would drop the credential, and it relays an accepted upgrade as
-// a raw tunnel, which the response scrubber cannot read. A lone WebSocket
-// upgrade is the only one passed on. Everything else goes upstream as ordinary
-// HTTP.
+// get around the broker. goproxy acts on both headers after the credential is
+// injected: it deletes every header Connection names, which would drop the
+// credential, and it relays an accepted upgrade as a raw tunnel, which the
+// response scrubber cannot read. Clearing Connection leaves goproxy no names to
+// act on. WebSocket is the only upgrade offered upstream, whatever else the
+// agent listed, so the header that belongs to an h2c upgrade goes too.
 func installConnectionGuard(gp *goproxy.ProxyHttpServer) {
 	gp.OnRequest().DoFunc(func(req *http.Request, _ *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-		upgrade := req.Header["Upgrade"]
-		websocket := len(upgrade) == 1 && strings.EqualFold(upgrade[0], "websocket") &&
-			httpguts.HeaderValuesContainsToken(req.Header["Connection"], "upgrade")
+		websocket := httpguts.HeaderValuesContainsToken(req.Header["Connection"], "upgrade") &&
+			httpguts.HeaderValuesContainsToken(req.Header["Upgrade"], "websocket")
 		req.Header.Del("Connection")
+		req.Header.Del("Upgrade")
+		req.Header.Del("HTTP2-Settings")
 		if websocket {
 			req.Header.Set("Connection", "Upgrade")
-		} else {
-			req.Header.Del("Upgrade")
+			req.Header.Set("Upgrade", "websocket")
 		}
 		return req, nil
 	})
