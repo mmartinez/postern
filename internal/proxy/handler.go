@@ -99,20 +99,16 @@ func installInnerGuard(gp *goproxy.ProxyHttpServer, logger *slog.Logger) {
 // get around the broker. goproxy acts on both headers after the credential is
 // injected: it deletes every header Connection names, which would drop the
 // credential, and it relays an accepted upgrade as a raw tunnel, which the
-// response scrubber cannot read. Deleting the named headers here, before the
-// injection, leaves goproxy nothing to act on. WebSocket is the only upgrade
-// offered upstream, whatever else the agent listed.
+// response scrubber cannot read. Clearing Connection leaves goproxy no names to
+// act on. WebSocket is the only upgrade offered upstream, whatever else the
+// agent listed, so the header that belongs to an h2c upgrade goes too.
 func installConnectionGuard(gp *goproxy.ProxyHttpServer) {
 	gp.OnRequest().DoFunc(func(req *http.Request, _ *goproxy.ProxyCtx) (*http.Request, *http.Response) {
 		websocket := httpguts.HeaderValuesContainsToken(req.Header["Connection"], "upgrade") &&
 			httpguts.HeaderValuesContainsToken(req.Header["Upgrade"], "websocket")
-		for _, names := range req.Header["Connection"] {
-			for name := range strings.SplitSeq(names, ",") {
-				req.Header.Del(strings.TrimSpace(name))
-			}
-		}
 		req.Header.Del("Connection")
 		req.Header.Del("Upgrade")
+		req.Header.Del("HTTP2-Settings")
 		if websocket {
 			req.Header.Set("Connection", "Upgrade")
 			req.Header.Set("Upgrade", "websocket")
