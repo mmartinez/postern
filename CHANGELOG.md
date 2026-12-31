@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.13.1](https://github.com/mmartinez/postern/compare/v0.13.0...v0.13.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **proxy:** drop the headers of a refused upgrade and keep WebSocket offers ([#173](https://github.com/mmartinez/postern/issues/173)) ([b4ed46f](https://github.com/mmartinez/postern/commit/b4ed46fdb5e9063d55044968cbcd17041d2eabf1))
+* **proxy:** keep agents from opening raw tunnels to brokered hosts ([#172](https://github.com/mmartinez/postern/issues/172)) ([a1a214b](https://github.com/mmartinez/postern/commit/a1a214b409c20ae6dc637f3900fe19bdaae22d64))
+
+
+### Build System
+
+* **deps:** bump the 1Password SDK to v0.5.0 ([#170](https://github.com/mmartinez/postern/issues/170)) ([f0f7f61](https://github.com/mmartinez/postern/commit/f0f7f61d2f4f68d0eb75030fcd6df6e6f8fdf176))
+* **deps:** bump x/oauth2, cosign-installer and golangci-lint-action ([#169](https://github.com/mmartinez/postern/issues/169)) ([75ed344](https://github.com/mmartinez/postern/commit/75ed344487b9af09ce391bd6a4fb2ddb3f46022c))
+
 ## [0.13.0](https://github.com/mmartinez/postern/compare/v0.12.0...v0.13.0) (2026-12-31)
 
 
