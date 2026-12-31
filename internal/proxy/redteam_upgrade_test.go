@@ -77,24 +77,33 @@ func (bt *brokeredTunnel) get(t *testing.T, headers string) (int, string) {
 	return bt.roundTrip(t, "GET /v1/echo HTTP/1.1\r\nHost: "+bt.target+"\r\n"+headers+"\r\n")
 }
 
-// TestRedTeam_Upgrade_NonWebSocketStaysHTTP pins that an agent cannot open a
-// raw tunnel to a brokered host, where the scrubber never sees the response.
-func TestRedTeam_Upgrade_NonWebSocketStaysHTTP(t *testing.T) {
+// TestRedTeam_Upgrade_OnlyWebSocketIsOffered pins that an agent cannot open any
+// other raw tunnel to a brokered host, where the scrubber never sees the
+// response. The headers belonging to a dropped upgrade go with it.
+func TestRedTeam_Upgrade_OnlyWebSocketIsOffered(t *testing.T) {
 	t.Parallel()
 
-	for _, tc := range []struct{ name, headers string }{
-		{"custom protocol", "Connection: Upgrade\r\nUpgrade: probe/1\r\n"},
-		{"h2c", "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAMAAABkAAQAAP__\r\n"},
-		{"h2c listed after websocket", "Connection: Upgrade\r\nUpgrade: websocket, h2c\r\n"},
-		{"h2c on a second line", "Connection: Upgrade\r\nUpgrade: websocket\r\nUpgrade: h2c\r\n"},
+	const h2cSettings = "HTTP2-Settings: AAMAAABkAAQAAP__\r\n"
+	for _, tc := range []struct {
+		name, headers string
+		offered       []string
+	}{
+		{"custom protocol", "Connection: Upgrade\r\nUpgrade: probe/1\r\n", nil},
+		{"h2c", "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\n" + h2cSettings, nil},
+		{"websocket without Connection", "Upgrade: websocket\r\n", nil},
+		{"h2c listed after websocket", "Connection: Upgrade, HTTP2-Settings\r\nUpgrade: websocket, h2c\r\n" + h2cSettings, []string{"websocket"}},
+		{"h2c on a second line", "Connection: Upgrade\r\nConnection: HTTP2-Settings\r\nUpgrade: websocket\r\nUpgrade: h2c\r\n" + h2cSettings, []string{"websocket"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			bt := openBrokeredTunnel(t)
 			status, body := bt.get(t, tc.headers)
-			require.Equal(t, http.StatusOK, status, "the upgrade must not reach the upstream")
-			require.Equal(t, "Bearer <redacted>", body)
-			require.Empty(t, bt.seen.Load().Values("Upgrade"))
+			require.Equal(t, tc.offered, bt.seen.Load().Values("Upgrade"))
+			require.Empty(t, bt.seen.Load().Values("HTTP2-Settings"))
+			if tc.offered == nil {
+				require.Equal(t, http.StatusOK, status)
+				require.Equal(t, "Bearer <redacted>", body)
+			}
 		})
 	}
 }
