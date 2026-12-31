@@ -148,7 +148,7 @@ credential, a fingerprint of it, or a route token.
   `proxy.scrub_responses` (on by default). A body postern cannot inspect — one
   an upstream left compressed in an encoding the transport did not decode —
   fails closed with a `502` instead of being forwarded. What is left is the
-  caveat below: a `101` protocol tunnel opened by a brokered host is relayed
+  caveat below: a WebSocket tunnel to a brokered host is relayed
   without inspection. This still requires **correctly-scoped rules** and a
   **process/uid boundary** between the agent and postern. Rule-level `paths` /
   `methods` scoping makes that first caveat enforceable instead of aspirational:
@@ -359,4 +359,6 @@ the real server. Two boundaries follow from this:
   `CONNECT` host and the request host are the same.
 - **Brokered hosts that also need a WebSocket upgrade are still MITM'd**, and
   that upgrade path is not yet handled. Selective interception fixes upgrades
-  for non-brokered hosts only.
+  for non-brokered hosts only. Any other upgrade, such as `h2c`, is dropped and
+  the request goes upstream as ordinary HTTP, because a raw tunnel would skip
+  response scrubbing.

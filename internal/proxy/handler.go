@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/elazarl/goproxy"
+	"golang.org/x/net/http/httpguts"
 
 	"github.com/mmartinez/postern/internal/broker"
 	"github.com/mmartinez/postern/internal/identity"
@@ -89,6 +90,28 @@ func installInnerGuard(gp *goproxy.ProxyHttpServer, logger *slog.Logger) {
 				slog.String("authority", authority),
 			)
 			return req, bad502(req) //nolint:bodyclose // goproxy owns the synthetic body
+		}
+		return req, nil
+	})
+}
+
+// installConnectionGuard stops an agent from using Connection and Upgrade to
+// get around the broker. It must run before the credential is injected, because
+// goproxy acts on both headers afterwards: it deletes every header Connection
+// names, which would drop the credential, and it relays an accepted upgrade as
+// a raw tunnel, which the response scrubber cannot read. A lone WebSocket
+// upgrade is the only one passed on. Everything else goes upstream as ordinary
+// HTTP.
+func installConnectionGuard(gp *goproxy.ProxyHttpServer) {
+	gp.OnRequest().DoFunc(func(req *http.Request, _ *goproxy.ProxyCtx) (*http.Request, *http.Response) {
+		upgrade := req.Header["Upgrade"]
+		websocket := len(upgrade) == 1 && strings.EqualFold(upgrade[0], "websocket") &&
+			httpguts.HeaderValuesContainsToken(req.Header["Connection"], "upgrade")
+		req.Header.Del("Connection")
+		if websocket {
+			req.Header.Set("Connection", "Upgrade")
+		} else {
+			req.Header.Del("Upgrade")
 		}
 		return req, nil
 	})

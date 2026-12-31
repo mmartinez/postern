@@ -187,6 +187,9 @@ func New(cfg Config) (*Proxy, error) {
 	// credential from anything the upstream sends back.
 	installResponseScrubber(gp, cfg.Logger, scrubEnabled(cfg.ScrubResponses))
 	installHandlers(gp, cfg.Logger)
+	// After the logging handler, so the log keeps the headers the agent sent,
+	// and before the hook, so the agent cannot name an injected header.
+	installConnectionGuard(gp)
 	installPreUpstream(gp, cfg.Logger, cfg.PreUpstreamHandler)
 	installIdentityGuard(gp, cfg.Authenticator)
 	installAdmission(gp, cfg.Authenticator)
